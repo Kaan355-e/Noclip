@@ -1,4 +1,4 @@
--- v2.5.2 Sürüm Görünürlük Düzeltmeli Türkçe NoClip Scripti
+-- v2.5.3 Çarpışma Hafızalı, Uyumlu ve Optimize Edilmiş Türkçe NoClip Scripti
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -164,7 +164,7 @@ local toggleCorner = Instance.new("UICorner")
 toggleCorner.CornerRadius = UDim.new(0, 6)
 toggleCorner.Parent = noclipToggle
 
--- 2. Ayarlar Sayfası (Menüyü Sil + En Altta Net Görünür v2.5.2 Sürümü)
+-- 2. Ayarlar Sayfası
 local settingsPage = Instance.new("Frame")
 settingsPage.Parent = contentContainer
 settingsPage.BackgroundTransparency = 1
@@ -191,8 +191,8 @@ versionLabel.BackgroundTransparency = 1
 versionLabel.Position = UDim2.new(0, 0, 1, -22)
 versionLabel.Size = UDim2.new(1, 0, 0, 15)
 versionLabel.Font = Enum.Font.GothamMedium
-versionLabel.Text = "Sürüm: v2.5.2"
-versionLabel.TextColor3 = Color3.fromRGB(180, 180, 180) -- Daha net görünür renk
+versionLabel.Text = "Sürüm: v2.5.3"
+versionLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
 versionLabel.TextSize = 11
 versionLabel.TextXAlignment = Enum.TextXAlignment.Center
 
@@ -218,30 +218,58 @@ floatCorner.Parent = floatBtn
 
 _G.DeltaNoclipEnabled = false
 local noclipEnabled = false
+local savedCollideStates = {}
+local isToggling = false
 
--- Yüksek Performanslı Optimize Edilmiş NoClip Döngüsü
+local function captureAndDisableCollisions(char)
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            if savedCollideStates[part] == nil then
+                savedCollideStates[part] = part.CanCollide
+            end
+            part.CanCollide = false
+        end
+    end
+end
+
+local function restoreCollisions(char)
+    if not char then
+        table.clear(savedCollideStates)
+        return
+    end
+
+    for part, origState in pairs(savedCollideStates) do
+        if part and part.Parent and part:IsDescendantOf(char) then
+            part.CanCollide = origState
+        end
+    end
+
+    -- Yeni doğan veya sonradan eklenen uzuvlar için güvenli varsayılan
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" and savedCollideStates[part] == nil then
+            part.CanCollide = true
+        end
+    end
+
+    table.clear(savedCollideStates)
+end
+
+-- NoClip Döngüsü (Çakışma Azaltılmış, Ölünce Kapanmaz)
 local noclipConnection = RunService.Stepped:Connect(function()
     if not noclipEnabled then return end
     local char = player.Character
     if not char then return end
-    
+
     local humanoid = char:FindFirstChildOfClass("Humanoid")
-    if humanoid and humanoid.Health > 0 then
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = false
-            end
-        end
+    if not humanoid or humanoid.Health <= 0 then return end
 
-        if humanoid.PlatformStand then humanoid.PlatformStand = false end
-        if humanoid.Sit then humanoid.Sit = false end
+    captureAndDisableCollisions(char)
 
-        local hrp = char:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            local currentVel = hrp.AssemblyLinearVelocity
-            if currentVel.Y < -90 then
-                hrp.AssemblyLinearVelocity = Vector3.new(currentVel.X, -90, currentVel.Z)
-            end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local vel = hrp.AssemblyLinearVelocity
+        if vel.Y < -90 then
+            hrp.AssemblyLinearVelocity = Vector3.new(vel.X, -90, vel.Z)
         end
     end
 end)
@@ -267,6 +295,9 @@ end)
 
 -- Spam Serbest NoClip Aç/Kapat
 noclipToggle.MouseButton1Click:Connect(function()
+    if isToggling then return end
+    isToggling = true
+
     noclipEnabled = not noclipEnabled
     _G.DeltaNoclipEnabled = noclipEnabled
 
@@ -274,20 +305,17 @@ noclipToggle.MouseButton1Click:Connect(function()
         noclipToggle.Text = "NoClip: Açık"
         noclipToggle.TextColor3 = Color3.fromRGB(100, 255, 100)
         noclipToggle.BackgroundColor3 = Color3.fromRGB(50, 100, 50)
+        if player.Character then
+            captureAndDisableCollisions(player.Character)
+        end
     else
         noclipToggle.Text = "NoClip: Kapalı"
         noclipToggle.TextColor3 = Color3.fromRGB(255, 100, 100)
         noclipToggle.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-
-        local char = player.Character
-        if char then
-            for _, part in pairs(char:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    part.CanCollide = true
-                end
-            end
-        end
+        restoreCollisions(player.Character)
     end
+
+    isToggling = false
 end)
 
 floatBtn.MouseButton1Click:Connect(function()
@@ -304,17 +332,8 @@ deleteMenuBtn.MouseButton1Click:Connect(function()
     if noclipConnection then
         noclipConnection:Disconnect()
     end
-
-    local char = player.Character
-    if char then
-        for _, part in pairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then
-                part.CanCollide = true
-            end
-        end
-    end
-
+    restoreCollisions(player.Character)
     screenGui:Destroy()
 end)
 
-print("NoClip Menüsü v2.5.2 Yüklendi!")
+print("NoClip Menüsü v2.5.3 Yüklendi!")
